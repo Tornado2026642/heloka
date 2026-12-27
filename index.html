@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Hideg–Meleg Szoba Kereső</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #141210;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    #temp-flash {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 9px 22px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 700;
+      background: rgba(20, 20, 24, 0.82);
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 25;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+    }
+
+    #temp-flash.show {
+      opacity: 1;
+    }
+
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin-left: -4px;
+      margin-top: -4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* Bal alsó virtuális joystick */
+    #joystick-zone {
+      position: fixed;
+      left: 24px;
+      bottom: 24px;
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 2px solid rgba(255, 255, 255, 0.32);
+      backdrop-filter: blur(6px);
+      z-index: 22;
+      touch-action: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+
+    /* Jobb alsó PING gomb keresés közben */
+    #btn-ping {
+      position: fixed;
+      right: 24px;
+      bottom: 34px;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.8);
+      background: rgba(255, 110, 40, 0.9);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 22;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.25s ease;
+    }
+
+    #btn-ping:active {
+      transform: scale(0.92);
+    }
+
+    #btn-ping.hidden,
+    #joystick-zone.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 3 gomb elrendezése (beállításkor és megtaláláskor látható) */
+    #controls {
+      position: fixed;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 0 18px;
+      z-index: 30;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #controls.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(20px);
+    }
+
+    .btn-row {
+      display: flex;
+      width: 100%;
+      max-width: 380px;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .btn {
+      padding: 14px 22px;
+      border: none;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(28, 28, 34, 0.92);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    #btn-new-game {
+      min-width: 160px;
+      background: rgba(0, 122, 255, 0.92);
+    }
+
+    #btn-new-map {
+      flex: 1;
+      background: rgba(68, 74, 82, 0.94);
+    }
+
+    #btn-hide {
+      flex: 1;
+      background: rgba(235, 132, 24, 0.95);
+    }
+
+    #file-input {
+      display: none;
+    }
+
+    #fallback-msg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: #1b1815;
+      z-index: 50;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="crosshair"></div>
+  <div id="temp-flash"></div>
+
+  <div id="joystick-zone" class="hidden">
+    <div id="joystick-knob"></div>
+  </div>
+  <button id="btn-ping" class="hidden">PING</button>
+
+  <div id="controls">
+    <button id="btn-new-game" class="btn">Új játék</button>
+    <div class="btn-row">
+      <button id="btn-new-map" class="btn">Új térkép</button>
+      <button id="btn-hide" class="btn">Elrejtés</button>
+    </div>
+  </div>
+
+  <input type="file" id="file-input" accept="image/*" />
+  <div id="fallback-msg">A 3D nézethez WebGL-támogatás szükséges.</div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      const wrap = document.getElementById('canvas-wrap');
+      const flashEl = document.getElementById('temp-flash');
+      const controlsEl = document.getElementById('controls');
+      const joystickZone = document.getElementById('joystick-zone');
+      const joystickKnob = document.getElementById('joystick-knob');
+      const btnPing = document.getElementById('btn-ping');
+      const btnNewGame = document.getElementById('btn-new-game');
+      const btnNewMap = document.getElementById('btn-new-map');
+      const btnHide = document.getElementById('btn-hide');
+      const fileInput = document.getElementById('file-input');
+
+      if (!window.THREE) {
+        document.getElementById('fallback-msg').style.display = 'flex';
+        return;
+      }
+
+      // --- 3D JELENET (kiegyensúlyozott, nem vakító világítás) ---
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x2b2520);
+      scene.fog = new THREE.Fog(0x2b2520, 14, 34);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
+      const EYE_HEIGHT = 1.65;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.78;
+      wrap.appendChild(renderer.domElement);
+
+      // Fények (visszafogott, ésszerű szinten)
+      const hemiLight = new THREE.HemisphereLight(0xf6efe6, 0x4a3b2e, 0.62);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff1dc, 0.55);
+      dirLight.position.set(6, 11, 5);
+      scene.add(dirLight);
+
+      const fillLight = new THREE.PointLight(0xffdfb8, 0.35, 18);
+      fillLight.position.set(-2, 2.7, 2);
+      scene.add(fillLight);
+
+      // --- PROCEDURÁLIS TEXTÚRÁK ---
+      function makeParquetTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#8b6340';
+        ctx.fillRect(0, 0, 512, 512);
+        const plankH = 32;
+        for (let y = 0; y < 512; y += plankH) {
+          const offset = ((y / plankH) % 2) * 64;
+          for (let x = -128; x < 512; x += 128) {
+            const shade = ((x + y) * 17) % 18 - 9;
+            ctx.fillStyle = `rgb(${138 + shade}, ${98 + Math.round(shade * 0.7)}, ${64 + Math.round(shade * 0.5)})`;
+            ctx.fillRect(x + offset + 1, y + 1, 126, plankH - 2);
+            ctx.strokeStyle = 'rgba(42, 26, 14, 0.35)';
+            ctx.strokeRect(x + offset, y, 128, plankH);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(5, 5);
+        return tex;
+      }
+
+      function makeTileTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#a8cbb4';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = 'rgba(235, 246, 239, 0.65)';
+        ctx.lineWidth = 3;
+        for (let i = 0; i <= 256; i += 32) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0); ctx.lineTo(i, 256);
+          ctx.moveTo(0, i); ctx.lineTo(256, i);
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3);
+        return tex;
+      }
+
+      function makeOakTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#9c6f44';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = 'rgba(65, 38, 16, 0.24)';
+        ctx.lineWidth = 2;
+        for (let y = 0; y < 256; y += 10) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(80, y + 4, 170, y - 4, 256, y);
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      // Anyagok
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xcab094, roughness: 0.88, metalness: 0.02 });
+      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xeae5de, roughness: 0.92 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: makeParquetTexture(), roughness: 0.62 });
+      const tileMat = new THREE.MeshStandardMaterial({ map: makeTileTexture(), roughness: 0.45 });
+      const oakMat = new THREE.MeshStandardMaterial({ map: makeOakTexture(), roughness: 0.68 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.35 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0d5dd, roughness: 0.2, metalness: 0.85 });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd9eef2,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.08,
+        metalness: 0.05,
+        depthWrite: false
+      });
+
+      const WALL_H = 3.0;
+      const colliders = []; // 2D AABB: { minX, maxX, minZ, maxZ }
+      const wallSegments2D = []; // { x1, z1, x2, z2 } fal-elválasztás ellenőrzéshez
+
+      function addWall(x1, z1, x2, z2, thickness = 0.24, mat = wallMat) {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        const cx = (x1 + x2) / 2;
+        const cz = (z1 + z2) / 2;
+
+        const geo = new THREE.BoxGeometry(
+          Math.abs(dx) >= Math.abs(dz) ? len + thickness : thickness,
+          WALL_H,
+          Math.abs(dz) > Math.abs(dx) ? len + thickness : thickness
+        );
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(cx, WALL_H / 2, cz);
+        scene.add(mesh);
+
+        const halfW = geo.parameters.width / 2;
+        const halfD = geo.parameters.depth / 2;
+        colliders.push({ minX: cx - halfW, maxX: cx + halfW, minZ: cz - halfD, maxZ: cz + halfD });
+        wallSegments2D.push({ x1, z1, x2, z2 });
+      }
+
+      function addBoxCollider(cx, cz, w, d, h, mat, yOffset = 0) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(cx, yOffset + h / 2, cz);
+        scene.add(mesh);
+        colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+        return mesh;
+      }
+
+      // --- PADLÓ & PLAFON ---
+      const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      scene.add(floorMesh);
+
+      const ceilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), ceilingMat);
+      ceilingMesh.rotation.x = Math.PI / 2;
+      ceilingMesh.position.y = WALL_H;
+      scene.add(ceilingMesh);
+
+      // Fürdőszoba világoszöld csempézett padló (bal felső sarok)
+      const bathFloor = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), tileMat);
+      bathFloor.rotation.x = -Math.PI / 2;
+      bathFloor.position.set(-4.6, 0.015, -4.2);
+      scene.add(bathFloor);
+
+      // --- ELKÜLÖNÍTETT SZOBA FALAK (lépcső nélkül) ---
+      // Külső határok
+      addWall(-7.2, -6.8, 7.2, -6.8, 0.28);
+      addWall(-7.2, 6.8, 7.2, 6.8, 0.28);
+      addWall(-7.2, -6.8, -7.2, 6.8, 0.28);
+      addWall(7.2, -6.8, 7.2, 6.8, 0.28);
+
+      // Fürdőszoba elválasztó falak (ajtórés -2.4-nél)
+      addWall(-2.4, -6.8, -2.4, -2.9, 0.26, tileMat);
+      addWall(-2.4, -1.6, -2.4, -2.0, 0.26, tileMat);
+      addWall(-7.2, -2.0, -2.4, -2.0, 0.26, tileMat);
+
+      // Jobb oldali hálószoba elválasztó fal (ajtórés z = 1.6..3.1)
+      addWall(1.4, -6.8, 1.4, 1.5, 0.26);
+      addWall(1.4, 3.2, 1.4, 6.8, 0.26);
+      addWall(1.4, 0.2, 7.2, 0.2, 0.26);
+
+      // Gardrób falakkal körbevéve (az ággyal szemben, bejárati nyílással)
+      addWall(-6.5, 2.2, -2.2, 2.2, 0.24);
+      addWall(-6.5, 5.4, -2.2, 5.4, 0.24);
+      addWall(-6.5, 2.2, -6.5, 5.4, 0.24);
+      addWall(-2.2, 2.2, -2.2, 3.1, 0.24);
+      addWall(-2.2, 4.5, -2.2, 5.4, 0.24);
+
+      // --- FÜRDŐSZOBA BERENDEZÉS (fehér WC, üveges zuhanykabin, fehér mosdó + csap) ---
+      // Fehér zuhanytálca + üvegfalak
+      addBoxCollider(-5.9, -5.5, 1.7, 1.7, 0.14, whiteMat);
+      const glassBack = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.0, 0.05), glassMat);
+      glassBack.position.set(-5.9, 1.0, -4.65);
+      scene.add(glassBack);
+      const glassSide = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.7), glassMat);
+      glassSide.position.set(-5.05, 1.0, -5.5);
+      scene.add(glassSide);
+
+      // Fehér WC
+      addBoxCollider(-3.3, -6.1, 0.65, 0.42, 0.45, whiteMat);
+      addBoxCollider(-3.3, -5.65, 0.52, 0.55, 0.42, whiteMat);
+
+      // Fehér mosdó + csap
+      addBoxCollider(-6.65, -3.4, 0.62, 0.9, 0.82, whiteMat);
+      const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 12), chromeMat);
+      faucet.position.set(-6.9, 0.96, -3.4);
+      scene.add(faucet);
+
+      // --- TÖLGYSZÍNŰ BÚTOROK + FEHÉR HUZATÚ ÁGY ---
+      // Gardróbszekrény a zárt gardróbfülkében
+      addBoxCollider(-5.6, 3.8, 0.9, 2.3, 2.15, oakMat);
+
+      // Ágy (tölgy keret + fehér huzat & párnák)
+      addBoxCollider(-4.35, -0.35, 2.1, 2.4, 0.42, oakMat);
+      addBoxCollider(-4.35, -0.35, 1.92, 2.22, 0.22, whiteMat, 0.42);
+      addBoxCollider(-4.35, -1.15, 0.72, 0.42, 0.16, whiteMat, 0.64);
+      addBoxCollider(-3.75, -1.15, 0.72, 0.42, 0.16, whiteMat, 0.64);
+
+      // Tölgyfa komód
+      addBoxCollider(0.2, -5.8, 1.6, 0.65, 0.95, oakMat);
+
+      // Jobb oldali szoba tölgyfa bútorai
+      addBoxCollider(4.6, -2.5, 2.2, 0.9, 0.85, oakMat);
+      addBoxCollider(6.2, 3.8, 0.95, 2.5, 2.05, oakMat);
+
+      // --- REJTETT TÁRGY (3D jelző) ---
+      const targetMarker = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.28, 1),
+        new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff5500, emissiveIntensity: 0.75 })
+      );
+      targetMarker.visible = false;
+      scene.add(targetMarker);
+
+      // --- FAL-ELVÁLASZTÁS ELLENŐRZÉS (2D szakasz-metszés) ---
+      function segmentsIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
+        const ccw = (p1x, p1z, p2x, p2z, p3x, p3z) =>
+          (p3z - p1z) * (p2x - p1x) > (p2z - p1z) * (p3x - p1x);
+        return (
+          ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz) &&
+          ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz)
+        );
+      }
+
+      function isBlockedByWall(x1, z1, x2, z2) {
+        for (let i = 0; i < wallSegments2D.length; i++) {
+          const s = wallSegments2D[i];
+          if (segmentsIntersect(x1, z1, x2, z2, s.x1, s.z1, s.x2, s.z2)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      // --- ÜTKÖZÉSVÉDELEM ---
+      function canMoveTo(nx, nz) {
+        const r = 0.42;
+        for (let i = 0; i < colliders.length; i++) {
+          const c = colliders[i];
+          if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // --- JÁTÉK ÁLLAPOT ---
+      let state = 'setup'; // 'setup' | 'playing' | 'found'
+      let targetPos = new THREE.Vector3(4.2, 0.7, 3.5);
+      let yaw = 0;
+      let pitch = 0;
+      let flashTimer = null;
+
+      camera.position.set(0, EYE_HEIGHT, 3.2);
+
+      function showFlash(text, color) {
+        clearTimeout(flashTimer);
+        flashEl.textContent = text;
+        flashEl.style.background = color;
+        flashEl.classList.add('show');
+        flashTimer = setTimeout(() => flashEl.classList.remove('show'), 1600);
+      }
+
+      // --- WEB AUDIO ZENE & HANGHATÁSOK ---
+      let audioCtx = null;
+      let ambientBus = null;
+      let searchBus = null;
+      let musicStarted = false;
+      let musicMode = 'ambient';
+      let stepIndex = 0;
+
+      const ambientNotes = [261.63, 329.63, 392.0, 493.88, 392.0, 329.63];
+      const searchBass = [110.0, 110.0, 146.83, 130.81, 98.0, 98.0, 130.81, 146.83];
+      const searchLead = [440.0, 0, 523.25, 587.33, 440.0, 659.25, 587.33, 523.25];
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+          ambientBus = audioCtx.createGain();
+          ambientBus.gain.value = 0.0001;
+          ambientBus.connect(audioCtx.destination);
+
+          searchBus = audioCtx.createGain();
+          searchBus.gain.value = 0.0001;
+          searchBus.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (!musicStarted) {
+          musicStarted = true;
+          const loop = () => {
+            if (audioCtx && audioCtx.state === 'running') {
+              if (musicMode === 'ambient') {
+                if (stepIndex % 2 === 0) {
+                  playNoteOnBus(ambientBus, ambientNotes[(stepIndex / 2) % ambientNotes.length], 1.1, 'sine', 0.25);
+                }
+              } else {
+                if (stepIndex % 2 === 0) playKick(searchBus, 0.26);
+                playNoteOnBus(searchBus, searchBass[stepIndex % searchBass.length], 0.2, 'triangle', 0.24);
+                const lead = searchLead[stepIndex % searchLead.length];
+                if (lead > 0) playNoteOnBus(searchBus, lead, 0.15, 'sawtooth', 0.1);
+              }
+              stepIndex++;
+            }
+            setTimeout(loop, musicMode === 'search' ? 225 : 460);
+          };
+          setTimeout(loop, 120);
+        }
+        return audioCtx;
+      }
+
+      function playNoteOnBus(bus, freq, dur, type, vol) {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(vol, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + dur + 0.03);
+      }
+
+      function playKick(bus, vol) {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(130, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + 0.16);
+      }
+
+      function setMusicMode(mode) {
+        musicMode = mode;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        ambientBus.gain.setTargetAtTime(mode === 'ambient' ? 0.05 : 0.0001, now, 0.15);
+        searchBus.gain.setTargetAtTime(mode === 'search' ? 0.13 : 0.0001, now, 0.12);
+      }
+
+      function playPingTone(freq, found = false) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const playSingle = (f, d, delay = 0) => {
+          setTimeout(() => {
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = found ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + d + 0.03);
+          }, delay);
+        };
+        if (found) {
+          playSingle(523.25, 0.12, 0);
+          playSingle(659.25, 0.12, 110);
+          playSingle(783.99, 0.25, 220);
+        } else {
+          playSingle(freq, 0.16, 0);
+        }
+      }
+
+      // --- PING LOGIKA (szűkebb zóna + fal-elválasztás) ---
+      function doPing() {
+        if (state !== 'playing') return;
+        const dist = Math.hypot(camera.position.x - targetPos.x, camera.position.z - targetPos.z);
+        const blocked = isBlockedByWall(camera.position.x, camera.position.z, targetPos.x, targetPos.z);
+
+        if (dist < 1.35 && !blocked) {
+          state = 'found';
+          targetMarker.visible = true;
+          controlsEl.classList.remove('hidden');
+          joystickZone.classList.add('hidden');
+          btnPing.classList.add('hidden');
+          setMusicMode('ambient');
+          playPingTone(880, true);
+          showFlash('Megtaláltad!', '#2ea043');
+          if (navigator.vibrate) navigator.vibrate([80, 50, 120]);
+          return;
+        }
+
+        let label = 'Jégkorszak', color = '#1d4ed8', freq = 185;
+        if (dist < 2.5) { label = 'Forró!'; color = '#e53935'; freq = 720; }
+        else if (dist < 4.8) { label = 'Langyos'; color = '#fb8c00'; freq = 540; }
+        else if (dist < 7.5) { label = 'Hűvös'; color = '#00acc1'; freq = 390; }
+        else if (dist < 10.5) { label = 'Hideg'; color = '#1e88e5'; freq = 270; }
+
+        if (blocked && dist < 2.2) {
+          label += ' (fal túloldalán)';
+        }
+
+        playPingTone(freq, false);
+        showFlash(label, color);
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+
+      // --- GOMBOK ---
+      btnHide.addEventListener('click', () => {
+        ensureAudio();
+        targetPos.set(camera.position.x, 0.55, camera.position.z);
+        targetMarker.position.copy(targetPos);
+        targetMarker.visible = false;
+        state = 'playing';
+        controlsEl.classList.add('hidden');
+        joystickZone.classList.remove('hidden');
+        btnPing.classList.remove('hidden');
+        setMusicMode('search');
+        showFlash('Elrejtve! Keress!', '#d97706');
+      });
+
+      btnNewGame.addEventListener('click', () => {
+        ensureAudio();
+        state = 'setup';
+        targetMarker.visible = false;
+        camera.position.set(0, EYE_HEIGHT, 3.2);
+        yaw = 0; pitch = 0;
+        controlsEl.classList.remove('hidden');
+        joystickZone.classList.add('hidden');
+        btnPing.classList.add('hidden');
+        setMusicMode('ambient');
+      });
+
+      btnNewMap.addEventListener('click', () => {
+        ensureAudio();
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const tex = new THREE.Texture(img);
+            tex.needsUpdate = true;
+            floorMat.map = tex;
+            floorMat.needsUpdate = true;
+            showFlash('Alaprajz frissítve', '#2563eb');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(f);
+      });
+
+      btnPing.addEventListener('click', doPing);
+
+      // --- JOYSTICK & KÖRÜLNÉZÉS ---
+      let joyActive = false;
+      let joyId = null;
+      let joyVec = { x: 0, y: 0 };
+
+      joystickZone.addEventListener('pointerdown', (e) => {
+        joyActive = true;
+        joyId = e.pointerId;
+        joystickZone.setPointerCapture(joyId);
+        updateJoy(e);
+      });
+
+      joystickZone.addEventListener('pointermove', (e) => {
+        if (!joyActive || e.pointerId !== joyId) return;
+        updateJoy(e);
+      });
+
+      function endJoy(e) {
+        if (joyActive && (!e || e.pointerId === joyId)) {
+          joyActive = false;
+          joyId = null;
+          joyVec = { x: 0, y: 0 };
+          joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+      }
+
+      joystickZone.addEventListener('pointerup', endJoy);
+      joystickZone.addEventListener('pointercancel', endJoy);
+
+      function updateJoy(e) {
+        const r = joystickZone.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const maxR = 40;
+        let dx = e.clientX - cx;
+        let dy = e.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVec.x = dx / maxR;
+        joyVec.y = dy / maxR;
+      }
+
+      let lookActive = false;
+      let lastX = 0, lastY = 0;
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        ensureAudio();
+        if (e.target.closest('#joystick-zone, #btn-ping, #controls')) return;
+        lookActive = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!lookActive) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        yaw -= dx * 0.0055;
+        pitch = Math.max(-1.1, Math.min(1.1, pitch - dy * 0.0045));
+      });
+
+      window.addEventListener('pointerup', () => { lookActive = false; });
+
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space' && state === 'playing') {
+          e.preventDefault();
+          doPing();
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      // --- FŐ CIKLUS ---
+      let prevTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - prevTime) / 1000, 0.05);
+        prevTime = now;
+
+        let moveForward = -joyVec.y;
+        let moveRight = joyVec.x;
+        if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+
+        const speed = 3.4 * dt;
+        const sinY = Math.sin(yaw);
+        const cosY = Math.cos(yaw);
+
+        const dx = (-sinY * moveForward + cosY * moveRight) * speed;
+        const dz = (-cosY * moveForward - sinY * moveRight) * speed;
+
+        if (canMoveTo(camera.position.x + dx, camera.position.z)) camera.position.x += dx;
+        if (canMoveTo(camera.position.x, camera.position.z + dz)) camera.position.z += dz;
+
+        const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+        camera.quaternion.setFromEuler(euler);
+
+        if (targetMarker.visible) {
+          targetMarker.rotation.y += dt * 2.2;
+          targetMarker.position.y = 0.65 + Math.sin(now * 0.004) * 0.12;
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
